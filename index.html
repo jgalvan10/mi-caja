@@ -50,7 +50,7 @@ th:first-child,td:first-child{text-align:left}
 "use strict";
 var KEY='micaja.v1';
 var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-var db, cart={}, view='vender', editing=null, yearA=null, yearB=null;
+var metodo='Efectivo', db, cart={}, view='vender', editing=null, yearA=null, yearB=null;
 
 function ejemplo(){
   return {seq:5,sales:[],products:[
@@ -115,31 +115,42 @@ function vVender(){
        ' <button class="btn sec" data-act="add" data-id="'+id+'">+</button></td><td>'+money(p.price*cart[id])+'</td></tr>';
   });
   h+='</table><div class="total">'+money(cartTotal())+'</div>';
-  h+='<label>Paga con (opcional)</label><input id="pago" inputmode="decimal"><div id="cambio" class="total" style="font-size:18px"></div>';
+  h+='<label>Forma de pago</label><div>';
+  ['Efectivo','Tarjeta','Transferencia'].forEach(function(m){h+='<button class="btn'+(m===metodo?'':' sec')+'" data-act="metodo" data-v="'+m+'">'+m+'</button>';});
+  h+='</div>';
+  if(metodo==='Efectivo'){
+    h+='<label>Paga con (opcional)</label><div><button class="btn sec" data-act="billete" data-v="exacto">Exacto</button>';
+    [50,100,200,500,1000].forEach(function(n){h+='<button class="btn sec" data-act="billete" data-v="'+n+'">$'+n+'</button>';});
+    h+='</div><input id="pago" inputmode="decimal" placeholder="u otra cantidad"><div id="cambio" class="total" style="font-size:18px"></div>';
+  }
   h+='<button class="btn big" data-act="pay">Cobrar</button><button class="btn big sec" data-act="clear">Vaciar cuenta</button></div></div></div>';
   return h;
 }
 function pay(){
   var ids=Object.keys(cart);
   if(!ids.length)return;
-  var total=cartTotal(), pago=$('pago').value;
+  var total=cartTotal(), pago=$('pago')?$('pago').value:'';
   if(pago!==''&&(num(pago)===null||num(pago)<total)){alert('El pago no alcanza o no es un número.');return;}
   var items=ids.map(function(id){var p=find(+id);return {id:p.id,name:p.name,price:p.price,cost:p.cost,qty:cart[id]};});
   var antes=JSON.stringify(db);
   items.forEach(function(i){find(i.id).stock-=i.qty;});
-  db.sales.push({id:db.seq++,date:new Date().toISOString(),total:total,items:items});
+  db.sales.push({id:db.seq++,date:new Date().toISOString(),total:total,method:metodo,items:items});
   if(!save()){db=JSON.parse(antes);return;}
-  cart={};render();
+  metodo='Efectivo';cart={};render();
   alert('Venta registrada: '+money(total)+(pago!==''?'\nCambio: '+money(num(pago)-total):''));
 }
 function vHoy(){
   var now=new Date();
   var list=db.sales.filter(function(s){return sameDay(new Date(s.date),now);});
-  var h='<h2>Ventas de hoy</h2>'+kpis(sum(list))+'<div class="card"><table><tr><th>Hora y productos</th><th>Total</th><th></th></tr>';
+  var porMetodo={};
+  list.forEach(function(s){var m=s.method||'Sin especificar';porMetodo[m]=round((porMetodo[m]||0)+s.total);});
+  var h='<h2>Ventas de hoy</h2>'+kpis(sum(list));
+  if(list.length)h+='<div class="card">'+Object.keys(porMetodo).map(function(m){return esc(m)+': <b>'+money(porMetodo[m])+'</b>';}).join(' &nbsp; ')+'</div>';
+  h+='<div class="card"><table><tr><th>Hora y productos</th><th>Total</th><th></th></tr>';
   list.slice().reverse().forEach(function(s){
     var d=new Date(s.date);
     h+='<tr><td>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+' · '+
-      s.items.map(function(i){return i.qty+' × '+esc(i.name);}).join(', ')+'</td><td>'+money(s.total)+
+      s.items.map(function(i){return i.qty+' × '+esc(i.name);}).join(', ')+(s.method?' · '+esc(s.method):'')+'</td><td>'+money(s.total)+
       '</td><td><button class="btn red" data-act="cancel" data-id="'+s.id+'">Anular</button></td></tr>';
   });
   if(!list.length)h+='<tr><td colspan="3">Aún no hay ventas hoy.</td></tr>';
@@ -228,6 +239,12 @@ document.addEventListener('click',function(e){
   else if(a==='less'){cart[id]--;if(cart[id]<=0)delete cart[id];}
   else if(a==='clear'){cart={};}
   else if(a==='pay'){pay();return;}
+  else if(a==='metodo'){metodo=b.getAttribute('data-v');}
+  else if(a==='billete'){
+    var v=b.getAttribute('data-v'),tot=cartTotal(),n=v==='exacto'?tot:+v;
+    $('pago').value=n;$('cambio').textContent=n>=tot?'Cambio: '+money(n-tot):'Faltan '+money(tot-n);
+    return;
+  }
   else if(a==='cancel'){
     if(!confirm('¿Anular esta venta? Las piezas regresan al inventario.'))return;
     db.sales=db.sales.filter(function(s){
