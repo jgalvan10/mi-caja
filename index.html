@@ -45,6 +45,7 @@ th:first-child,td:first-child{text-align:left}
 <body>
 <nav id="nav"></nav>
 <main id="app"></main>
+<p id="offline" style="text-align:center;color:#666;font-size:13px;padding:0 10px">Sin internet: todav&iacute;a no est&aacute; listo.</p>
 <script>
 (function(){
 "use strict";
@@ -293,7 +294,17 @@ db=load();
 if(!db.costo1&&db.products.length){db.products.forEach(function(p){p.cost=1;});db.costo1=true;save();}
 if(!db.cat35){catalogo(db);save();}
 render();
-if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js');}
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.ready.then(function(){
+    var intentos=0;
+    (function revisar(){
+      caches.match('index.html').then(function(r){
+        if(r)$('offline').textContent='Sin internet: LISTO \u2713';
+        else if(++intentos<30)setTimeout(revisar,1000);
+      });
+    })();
+  });
+}
 })();
 </script>
 </body>
