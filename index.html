@@ -68,7 +68,7 @@ function load(){
   try{raw=localStorage.getItem(KEY);}catch(e){}
   if(!raw) return ejemplo();
   try{return JSON.parse(raw);}
-  catch(e){alert('No se pudieron leer los datos guardados. No registre ventas; restaure un respaldo.');return {seq:1,sales:[],products:[]};}
+  catch(e){alert('No se pudieron leer los datos guardados. No registre ventas; restaure un respaldo.');return {cat35:true,costo1:true,seq:1,sales:[],products:[]};}
 }
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(db));return true;}
@@ -103,7 +103,7 @@ function cartTotal(){
 }
 function vVender(){
   var h='<div class="cols"><div><div class="grid">';
-  if(!db.products.length)h+='<div class="card">Agregue productos en la pestaña Productos.</div>';
+  if(!db.products.length)h+='<div class="card">No hay productos.<br><button class="btn" data-act="cargar">Cargar los 35 ebooks</button></div>';
   db.products.forEach(function(p){
     var left=p.stock-(cart[p.id]||0);
     h+='<button class="prod" data-act="add" data-id="'+p.id+'"'+(left<=0?' disabled':'')+'>'+esc(p.name)+
@@ -193,7 +193,8 @@ function vHistorico(){
 }
 function vProductos(){
   var p=editing?find(editing):null;
-  var h='<div class="card"><h2 style="margin-top:0">'+(p?'Modificar producto':'Nuevo producto')+'</h2>'+
+  var h=(db.products.length?'':'<div class="card">No hay productos.<br><button class="btn" data-act="cargar">Cargar los 35 ebooks</button></div>')+
+    '<div class="card"><h2 style="margin-top:0">'+(p?'Modificar producto':'Nuevo producto')+'</h2>'+
     '<label>Nombre</label><input id="pn" value="'+(p?esc(p.name):'')+'">'+
     '<div class="cols"><div><label>Precio público</label><input id="pp" inputmode="decimal" value="'+(p?p.price:'')+'"></div>'+
     '<div><label>Costo</label><input id="pc" inputmode="decimal" value="'+(p?p.cost:1)+'"></div>'+
@@ -242,6 +243,7 @@ document.addEventListener('click',function(e){
   else if(a==='less'){cart[id]--;if(cart[id]<=0)delete cart[id];}
   else if(a==='clear'){cart={};}
   else if(a==='pay'){pay();return;}
+  else if(a==='cargar'){if(!db.products.length){catalogo(db);save();}}
   else if(a==='metodo'){metodo=b.getAttribute('data-v');}
   else if(a==='billete'){
     var v=b.getAttribute('data-v'),tot=cartTotal(),n=v==='exacto'?tot:+v;
@@ -289,7 +291,7 @@ document.addEventListener('change',function(e){
 if(!Element.prototype.closest){Element.prototype.closest=function(s){var n=this;while(n&&n.nodeType===1){if(n.matches(s))return n;n=n.parentNode;}return null;};}
 db=load();
 if(!db.costo1&&db.products.length){db.products.forEach(function(p){p.cost=1;});db.costo1=true;save();}
-if(!db.cat35&&db.products.length){catalogo(db);save();}
+if(!db.cat35){catalogo(db);save();}
 render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js');}
 })();
