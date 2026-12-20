@@ -89,7 +89,6 @@ function sum(list){
 }
 function kpis(r){
   return '<div class="kpis"><div class="card"><span>Vendido</span><b>'+money(r.total)+'</b></div>'+
-    '<div class="card"><span>Ganancia bruta</span><b>'+money(r.profit)+'</b></div>'+
     '<div class="card"><span>Ventas</span><b>'+r.count+'</b></div>'+
     '<div class="card"><span>Piezas</span><b>'+r.units+'</b></div></div>';
 }
@@ -171,45 +170,44 @@ function vHistorico(){
   function bar(v,c){return '<div><span class="bar" style="width:'+(max?v/max*100:0)+'%;background:'+c+'"></span></div>';}
   var h='<h2>Histórico y comparación</h2><div class="card cols"><div><label>Año</label><select id="ya">'+opts(yearA)+
     '</select></div><div><label>Comparar contra</label><select id="yb">'+opts(yearB)+'</select></div></div>';
-  h+='<div class="card scroll"><table><tr><th>Mes</th><th>'+yearA+'</th><th>Ganancia '+yearA+'</th><th>'+yearB+'</th><th>Cambio</th><th style="width:22%"></th></tr>';
+  h+='<div class="card scroll"><table><tr><th>Mes</th><th>'+yearA+'</th><th>'+yearB+'</th><th>Cambio</th><th style="width:22%"></th></tr>';
   for(m=0;m<12;m++){
-    h+='<tr><td>'+MESES[m]+'</td><td>'+money(A[m].total)+'</td><td>'+money(A[m].profit)+'</td><td>'+money(B[m].total)+'</td><td>'+pct(A[m].total,B[m].total)+
+    h+='<tr><td>'+MESES[m]+'</td><td>'+money(A[m].total)+'</td><td>'+money(B[m].total)+'</td><td>'+pct(A[m].total,B[m].total)+
        '</td><td style="text-align:left">'+bar(A[m].total,'#14532d')+bar(B[m].total,'#9ca3af')+'</td></tr>';
   }
-  h+='<tr><th>Total</th><th>'+money(ta)+'</th><th>'+money(ga)+'</th><th>'+money(tb)+'</th><th>'+pct(ta,tb)+'</th><th></th></tr></table></div>';
+  h+='<tr><th>Total</th><th>'+money(ta)+'</th><th>'+money(tb)+'</th><th>'+pct(ta,tb)+'</th><th></th></tr></table></div>';
   var days={},keys=[];
   db.sales.slice().sort(function(a,b){return a.date<b.date?1:-1;}).forEach(function(s){
     var k=new Date(s.date).toLocaleDateString('es-MX');
     if(!days[k]){days[k]=[];keys.push(k);}
     days[k].push(s);
   });
-  h+='<h2>Por día (últimos 60 días con ventas)</h2><div class="card"><table><tr><th>Fecha</th><th>Ventas</th><th>Vendido</th><th>Ganancia</th></tr>';
-  keys.slice(0,60).forEach(function(k){var r=sum(days[k]);h+='<tr><td>'+k+'</td><td>'+r.count+'</td><td>'+money(r.total)+'</td><td>'+money(r.profit)+'</td></tr>';});
-  if(!keys.length)h+='<tr><td colspan="4">Sin ventas todavía.</td></tr>';
+  h+='<h2>Por día (últimos 60 días con ventas)</h2><div class="card"><table><tr><th>Fecha</th><th>Ventas</th><th>Vendido</th></tr>';
+  keys.slice(0,60).forEach(function(k){var r=sum(days[k]);h+='<tr><td>'+k+'</td><td>'+r.count+'</td><td>'+money(r.total)+'</td></tr>';});
+  if(!keys.length)h+='<tr><td colspan="3">Sin ventas todavía.</td></tr>';
   return h+'</table></div>';
 }
 function vProductos(){
   var p=editing?find(editing):null;
   var h='<div class="card"><h2 style="margin-top:0">'+(p?'Modificar producto':'Nuevo producto')+'</h2>'+
     '<label>Nombre</label><input id="pn" value="'+(p?esc(p.name):'')+'">'+
-    '<div class="cols"><div><label>Precio de venta</label><input id="pp" inputmode="decimal" value="'+(p?p.price:'')+'"></div>'+
-    '<div><label>Costo</label><input id="pc" inputmode="decimal" value="'+(p?p.cost:'')+'"></div>'+
+    '<div class="cols"><div><label>Precio público</label><input id="pp" inputmode="decimal" value="'+(p?p.price:'')+'"></div>'+
     '<div><label>Existencias</label><input id="ps" inputmode="numeric" value="'+(p?p.stock:'')+'"></div></div>'+
     '<button class="btn" data-act="saveprod">Guardar</button>'+(p?'<button class="btn sec" data-act="noedit">Cancelar</button>':'')+'</div>';
-  var inv=0;db.products.forEach(function(x){inv+=x.cost*x.stock;});
-  h+='<div class="card scroll"><b>Inventario a costo: '+money(inv)+'</b><table><tr><th>Producto</th><th>Precio</th><th>Costo</th><th>Exist.</th><th></th></tr>';
+  var inv=0;db.products.forEach(function(x){inv+=x.price*x.stock;});
+  h+='<div class="card scroll"><b>Inventario a precio público: '+money(inv)+'</b><table><tr><th>Producto</th><th>Precio público</th><th>Exist.</th><th></th></tr>';
   db.products.forEach(function(x){
-    h+='<tr><td>'+esc(x.name)+'</td><td>'+money(x.price)+'</td><td>'+money(x.cost)+'</td><td class="'+(x.stock<=5?'low':'')+'">'+x.stock+
+    h+='<tr><td>'+esc(x.name)+'</td><td>'+money(x.price)+'</td><td class="'+(x.stock<=5?'low':'')+'">'+x.stock+
       '</td><td style="white-space:nowrap"><button class="btn sec" data-act="edit" data-id="'+x.id+'">Editar</button><button class="btn red" data-act="del" data-id="'+x.id+'">Borrar</button></td></tr>';
   });
   return h+'</table></div>';
 }
 function saveProd(){
-  var name=$('pn').value.trim(),price=num($('pp').value),cost=num($('pc').value),stock=num($('ps').value);
-  if(!name||price===null||cost===null||stock===null||stock!==Math.floor(stock)){alert('Complete nombre, precio, costo y existencias (número entero).');return;}
+  var name=$('pn').value.trim(),price=num($('pp').value),stock=num($('ps').value);
+  if(!name||price===null||stock===null||stock!==Math.floor(stock)){alert('Complete nombre, precio y existencias (número entero).');return;}
   var p=editing?find(editing):null;
   if(!p){p={id:db.seq++};db.products.push(p);}
-  p.name=name;p.price=round(price);p.cost=round(cost);p.stock=stock;
+  p.name=name;p.price=round(price);p.cost=0;p.stock=stock;
   editing=null;cart={};save();render();
 }
 function vRespaldo(){
