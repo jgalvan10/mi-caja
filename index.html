@@ -52,13 +52,16 @@ var KEY='micaja.v1';
 var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 var metodo='Efectivo', db, cart={}, view='vender', editing=null, yearA=null, yearB=null;
 
+function catalogo(d){
+  var nombres=['Ebook de terror','Ebook: 50 prompts que venden'],i;
+  for(i=3;i<=35;i++)nombres.push('Ebook '+i);
+  d.products=d.products.filter(function(p){return p.name.indexOf('(ejemplo)')<0;});
+  nombres.forEach(function(n){d.products.push({id:d.seq++,name:n,price:99,cost:1,stock:999});});
+  d.cat35=true;d.costo1=true;
+  return d;
+}
 function ejemplo(){
-  return {costo1:true,seq:5,sales:[],products:[
-    {id:1,name:'Refresco 600 ml (ejemplo)',price:20,cost:1,stock:24},
-    {id:2,name:'Agua 1 L (ejemplo)',price:15,cost:1,stock:24},
-    {id:3,name:'Papas (ejemplo)',price:22,cost:1,stock:20},
-    {id:4,name:'Galletas (ejemplo)',price:18,cost:1,stock:15}
-  ]};
+  return catalogo({seq:1,sales:[],products:[]});
 }
 function load(){
   var raw=null;
@@ -270,7 +273,7 @@ document.addEventListener('click',function(e){
   }
   else if(a==='wipe'){
     if(!confirm('Se borrarán TODOS los productos y ventas. No se puede deshacer. ¿Continuar?'))return;
-    db={costo1:true,seq:1,products:[],sales:[]};cart={};save();
+    db={costo1:true,cat35:true,seq:1,products:[],sales:[]};cart={};save();
   }
   render();
 });
@@ -286,6 +289,7 @@ document.addEventListener('change',function(e){
 if(!Element.prototype.closest){Element.prototype.closest=function(s){var n=this;while(n&&n.nodeType===1){if(n.matches(s))return n;n=n.parentNode;}return null;};}
 db=load();
 if(!db.costo1&&db.products.length){db.products.forEach(function(p){p.cost=1;});db.costo1=true;save();}
+if(!db.cat35&&db.products.length){catalogo(db);save();}
 render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js');}
 })();
