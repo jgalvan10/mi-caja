@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Cotizaciones y recibos</title>
+<style>
+*{box-sizing:border-box;-webkit-box-sizing:border-box}
+body{margin:0;background:#eef1ef;color:#04331f;font:17px -apple-system,Helvetica,Arial,sans-serif}
+nav{background:#04331f;text-align:center;padding:8px}
+nav button{background:transparent;color:#fff;margin:2px}
+nav button.on{background:#2BB04A}
+main{max-width:720px;margin:0 auto;padding:12px}
+.caja{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:14px;color:#4a6658;margin:8px 0 2px}
+input,select,textarea{width:100%;font-size:17px;padding:10px;border:1px solid #c5d0ca;border-radius:8px;background:#fff;-webkit-appearance:none}
+button{font-size:16px;font-weight:bold;border:0;border-radius:10px;padding:11px 16px;background:#d9e1dd;color:#04331f;-webkit-appearance:none}
+.verde{background:#2BB04A;color:#fff}
+.rojo{background:#EA2233;color:#fff}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 4px;border-bottom:1px solid #dde4e0;text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.total{font-size:26px;font-weight:bold;text-align:right;padding:10px 0}
+.logo{text-align:center}
+.logo svg{width:110px;height:100px}
+.logo h1{margin:4px 0 0;font-size:26px}
+.logo p{margin:2px 0;letter-spacing:4px;font-size:14px}
+.botones{text-align:center}
+.botones button{margin:4px}
+@media print{nav,.botones,#offline{display:none}body{background:#fff}*{-webkit-print-color-adjust:exact}.caja{padding:0}@page{margin:15mm}}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="v"></main><p id="offline" style="text-align:center;font-size:13px">Sin internet: todav&iacute;a no est&aacute; listo.</p>
+<script>
+var CLAVE='cotiza.v1';
+var db=null;
+try{db=JSON.parse(localStorage.getItem(CLAVE))}catch(e){}
+if(!db||!db.docs){db={negocio:'DATA MÉXICO',sub:'PARA TODOS',contacto:'',folio:1,docs:[],borrador:null}}
+function nuevo(){return{tipo:'Cotización',cliente:'',nota:'',items:[],folio:null,fecha:null}}
+if(!db.borrador)db.borrador=nuevo();
+var tab='nuevo',viendo=null,v=document.getElementById('v');
+var LOGO='<svg viewBox="0 0 900 820"><g fill="none" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"><path stroke="#FB9016" d="M314 284L184 148V676"/><path stroke="#2BB04A" d="M360 486L714 132V640L582 506"/><path stroke="#EA2233" d="M184 676L492 366"/></g></svg>';
+function guardar(){try{localStorage.setItem(CLAVE,JSON.stringify(db))}catch(e){alert('No se pudo guardar. Revisa que Safari no esté en modo privado.')}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function dinero(n){return'$'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+function total(d){var t=0;d.items.forEach(function(i){t+=i.precio});return t}
+function el(id){return document.getElementById(id)}
+function filas(d,quitar){
+ var h='<table><tr><th>Concepto</th><th class="n">Volumen</th><th class="n">Total</th>'+(quitar?'<th></th>':'')+'</tr>';
+ d.items.forEach(function(i,k){h+='<tr><td>'+esc(i.nombre)+'</td><td class="n">'+esc(i.cant)+'</td><td class="n">'+dinero(i.precio)+'</td>'+(quitar?'<td class="n"><button data-a="quitar" data-i="'+k+'">✕</button></td>':'')+'</tr>'});
+ return h+'</table><div class="total">Total: '+dinero(total(d))+'</div>';
+}
+function pintar(){
+ var tabs=[['nuevo','Nuevo'],['guardados','Guardados'],['datos','Mis datos']];
+ el('nav').innerHTML=tabs.map(function(t){return'<button data-a="tab" data-i="'+t[0]+'" class="'+(tab===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('');
+ var h='',b=db.borrador;
+ if(viendo!==null){
+  var d=db.docs[viendo];
+  h='<div class="caja"><div class="logo">'+LOGO+'<h1>'+esc(db.negocio)+'</h1><p>'+esc(db.sub)+'</p><p style="letter-spacing:0">'+esc(db.contacto)+'</p></div>'+
+   '<h2>'+d.tipo+' núm. '+d.folio+'</h2><p>Fecha: '+esc(d.fecha)+'<br>Cliente: '+esc(d.cliente||'Público en general')+'</p>'+filas(d,false)+(d.tipo==='Cotización'?'<p><b>Si desea factura, es más IVA.</b></p>':'')+'<p>'+esc(d.nota).replace(/\n/g,'<br>')+'</p></div>'+
+   '<div class="botones"><button data-a="volver">Volver</button><button class="verde" data-a="pdf">Generar PDF</button><button class="verde" data-a="copiar">Usar como nuevo</button><button class="rojo" data-a="borrar">Borrar</button></div>';
+ }else if(tab==='nuevo'){
+  h='<div class="caja"><label>Tipo</label><select id="tipo"><option'+(b.tipo==='Cotización'?' selected':'')+'>Cotización</option><option'+(b.tipo==='Recibo'?' selected':'')+'>Recibo</option></select>'+
+   '<label>Cliente</label><input id="cliente" value="'+esc(b.cliente)+'"></div>'+
+   '<div class="caja"><label>Concepto</label><input id="nombre"><label>Volumen</label><input id="cant" type="text" autocapitalize="off"><label>Total</label><input id="precio" type="number" inputmode="decimal"><p><button class="verde" data-a="agregar">Agregar</button></p></div>'+
+   '<div class="caja">'+filas(b,true)+'<label>Nota (vigencia, forma de pago…)</label><textarea id="nota" rows="3">'+esc(b.nota)+'</textarea></div>'+
+   '<div class="botones"><button class="verde" data-a="crear">Guardar y mostrar</button><button data-a="limpiar">Limpiar</button></div>';
+ }else if(tab==='guardados'){
+  h='<div class="caja"><table>';
+  for(var k=db.docs.length-1;k>=0;k--){var x=db.docs[k];h+='<tr><td>'+x.tipo+' '+x.folio+'<br><small>'+esc(x.fecha)+' · '+esc(x.cliente||'Público en general')+'</small></td><td class="n">'+dinero(total(x))+'</td><td class="n"><button data-a="ver" data-i="'+k+'">Ver</button></td></tr>'}
+  h+='</table>'+(db.docs.length?'':'<p>Todavía no hay documentos.</p>')+'</div>';
+ }else{
+  h='<div class="caja"><label>Nombre del negocio</label><input id="negocio" value="'+esc(db.negocio)+'"><label>Segunda línea</label><input id="sub" value="'+esc(db.sub)+'"><label>Teléfono, correo o cuenta para pagos</label><input id="contacto" value="'+esc(db.contacto)+'"></div>';
+ }
+ v.innerHTML=h;
+}
+v.oninput=v.onchange=function(e){
+ var i=e.target.id,x=e.target.value;
+ if(i==='tipo'||i==='cliente'||i==='nota')db.borrador[i]=x;
+ else if(i==='negocio'||i==='sub'||i==='contacto')db[i]=x;
+ else return;
+ guardar();
+};
+document.addEventListener('click',function(e){
+ var t=e.target;while(t&&t!==document&&!(t.getAttribute&&t.getAttribute('data-a')))t=t.parentNode;
+ if(!t||t===document)return;
+ var a=t.getAttribute('data-a'),i=t.getAttribute('data-i'),b=db.borrador;
+ if(a==='tab'){tab=i;viendo=null}
+ else if(a==='agregar'){
+  var n=el('nombre').value.trim(),c=el('cant').value.trim(),p=parseFloat(el('precio').value);
+  if(!n||!c||!(p>=0)){alert('Escribe el concepto, el volumen y el total.');return}
+  b.items.push({nombre:n,cant:c,precio:p});
+ }
+ else if(a==='quitar')b.items.splice(+i,1);
+ else if(a==='limpiar'){if(!confirm('¿Borrar lo capturado?'))return;db.borrador=nuevo()}
+ else if(a==='crear'){
+  if(!b.items.length){alert('Agrega al menos un concepto.');return}
+  b.folio=db.folio++;var f=new Date();b.fecha=f.getDate()+'/'+(f.getMonth()+1)+'/'+f.getFullYear();
+  db.docs.push(b);db.borrador=nuevo();viendo=db.docs.length-1;
+ }
+ else if(a==='pdf'){window.print();return}
+ else if(a==='ver')viendo=+i;
+ else if(a==='volver'){viendo=null;tab='guardados'}
+ else if(a==='copiar'){db.borrador=JSON.parse(JSON.stringify(db.docs[viendo]));db.borrador.folio=db.borrador.fecha=null;viendo=null;tab='nuevo'}
+ else if(a==='borrar'){if(!confirm('¿Borrar este documento?'))return;db.docs.splice(viendo,1);viendo=null;tab='guardados'}
+ guardar();pintar();window.scrollTo(0,0);
+});
+pintar();
+if('serviceWorker' in navigator&&location.protocol!=='file:'){navigator.serviceWorker.register('sw.js');navigator.serviceWorker.ready.then(function(){var n=0,r=setInterval(function(){caches.match('index.html').then(function(x){if(x){el('offline').textContent='Sin internet: LISTO \u2713';clearInterval(r)}});if(++n>30)clearInterval(r)},500)})}
+</script>
+</body>
+</html>
