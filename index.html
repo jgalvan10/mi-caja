@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi Caja">
+<title>Mi Caja - Punto de venta</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,Segoe UI,sans-serif;background:#f2f3f5;color:#1c1c1e;font-size:16px}
+nav{position:sticky;position:-webkit-sticky;top:0;background:#14532d;padding:20px 6px 8px;display:flex;z-index:2}
+nav button{flex:1;margin:0 3px;background:transparent;color:#fff;border:0;border-radius:8px;padding:10px 2px;font-size:15px}
+nav button.on{background:#fff;color:#14532d;font-weight:600}
+main{padding:10px;max-width:1000px;margin:0 auto}
+h2{font-size:18px;margin:14px 0 8px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px}
+.cols{display:flex;flex-wrap:wrap;align-items:flex-start}
+.cols>div{flex:1 1 320px;margin:0 5px}
+.grid{display:flex;flex-wrap:wrap}
+.prod{width:31.3%;margin:1%;min-height:84px;border:0;border-radius:10px;background:#fff;padding:8px;font-size:15px;color:#1c1c1e}
+.prod b{display:block;margin-top:4px;color:#14532d}
+.prod small{color:#666}
+.prod:disabled{opacity:.4}
+button{font-family:inherit;cursor:pointer}
+.btn{background:#14532d;color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:16px;margin:3px 2px}
+.btn.sec{background:#e5e7eb;color:#1c1c1e}
+.btn.red{background:#b91c1c}
+.btn.big{width:100%;padding:15px;font-size:19px;margin:6px 0 0}
+input,select,textarea{font-size:16px;padding:9px;border:1px solid #ccc;border-radius:8px;width:100%;background:#fff;font-family:inherit}
+label{display:block;font-size:13px;color:#555;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 4px;border-bottom:1px solid #eee;text-align:right}
+th:first-child,td:first-child{text-align:left}
+.total{font-size:26px;font-weight:700;text-align:right;margin:8px 0}
+.kpis{display:flex;flex-wrap:wrap}
+.kpis .card{flex:1 1 140px;margin:0 5px 10px}
+.kpis span{display:block;font-size:13px;color:#666}
+.kpis b{font-size:22px}
+.low{color:#b91c1c;font-weight:700}
+.bar{display:inline-block;height:9px;border-radius:4px;vertical-align:middle}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="app"></main>
+<script>
+(function(){
+"use strict";
+var KEY='micaja.v1';
+var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+var db, cart={}, view='vender', editing=null, yearA=null, yearB=null;
+
+function ejemplo(){
+  return {seq:5,sales:[],products:[
+    {id:1,name:'Refresco 600 ml (ejemplo)',price:20,cost:13,stock:24},
+    {id:2,name:'Agua 1 L (ejemplo)',price:15,cost:8,stock:24},
+    {id:3,name:'Papas (ejemplo)',price:22,cost:15,stock:20},
+    {id:4,name:'Galletas (ejemplo)',price:18,cost:11,stock:15}
+  ]};
+}
+function load(){
+  var raw=null;
+  try{raw=localStorage.getItem(KEY);}catch(e){}
+  if(!raw) return ejemplo();
+  try{return JSON.parse(raw);}
+  catch(e){alert('No se pudieron leer los datos guardados. No registre ventas; restaure un respaldo.');return {seq:1,sales:[],products:[]};}
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(db));return true;}
+  catch(e){alert('NO se pudo guardar. Revise que Safari no esté en modo privado y haga un respaldo.');return false;}
+}
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
+function money(n){var neg=n<0?'-':'';return neg+'$'+Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function round(n){return Math.round(n*100)/100;}
+function num(v){var n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>=0?n:null;}
+function find(id){for(var i=0;i<db.products.length;i++){if(db.products[i].id===id)return db.products[i];}return null;}
+function sameDay(a,b){return a.toDateString()===b.toDateString();}
+function sum(list){
+  var r={total:0,profit:0,units:0,count:list.length};
+  list.forEach(function(s){
+    r.total+=s.total;
+    s.items.forEach(function(i){r.profit+=(i.price-i.cost)*i.qty;r.units+=i.qty;});
+  });
+  r.total=round(r.total);r.profit=round(r.profit);
+  return r;
+}
+function kpis(r){
+  return '<div class="kpis"><div class="card"><span>Vendido</span><b>'+money(r.total)+'</b></div>'+
+    '<div class="card"><span>Ganancia bruta</span><b>'+money(r.profit)+'</b></div>'+
+    '<div class="card"><span>Ventas</span><b>'+r.count+'</b></div>'+
+    '<div class="card"><span>Piezas</span><b>'+r.units+'</b></div></div>';
+}
+
+function cartTotal(){
+  var t=0;Object.keys(cart).forEach(function(id){var p=find(+id);if(p)t+=p.price*cart[id];});
+  return round(t);
+}
+function vVender(){
+  var h='<div class="cols"><div><div class="grid">';
+  if(!db.products.length)h+='<div class="card">Agregue productos en la pestaña Productos.</div>';
+  db.products.forEach(function(p){
+    var left=p.stock-(cart[p.id]||0);
+    h+='<button class="prod" data-act="add" data-id="'+p.id+'"'+(left<=0?' disabled':'')+'>'+esc(p.name)+
+       '<b>'+money(p.price)+'</b><small>Quedan '+left+'</small></button>';
+  });
+  h+='</div></div><div><div class="card"><h2 style="margin-top:0">Cuenta</h2><table>';
+  var ids=Object.keys(cart);
+  if(!ids.length)h+='<tr><td>Toque un producto para agregarlo.</td></tr>';
+  ids.forEach(function(id){
+    var p=find(+id);
+    h+='<tr><td>'+esc(p.name)+'</td><td style="white-space:nowrap"><button class="btn sec" data-act="less" data-id="'+id+'">−</button> '+cart[id]+
+       ' <button class="btn sec" data-act="add" data-id="'+id+'">+</button></td><td>'+money(p.price*cart[id])+'</td></tr>';
+  });
+  h+='</table><div class="total">'+money(cartTotal())+'</div>';
+  h+='<label>Paga con (opcional)</label><input id="pago" inputmode="decimal"><div id="cambio" class="total" style="font-size:18px"></div>';
+  h+='<button class="btn big" data-act="pay">Cobrar</button><button class="btn big sec" data-act="clear">Vaciar cuenta</button></div></div></div>';
+  return h;
+}
+function pay(){
+  var ids=Object.keys(cart);
+  if(!ids.length)return;
+  var total=cartTotal(), pago=$('pago').value;
+  if(pago!==''&&(num(pago)===null||num(pago)<total)){alert('El pago no alcanza o no es un número.');return;}
+  var items=ids.map(function(id){var p=find(+id);return {id:p.id,name:p.name,price:p.price,cost:p.cost,qty:cart[id]};});
+  var antes=JSON.stringify(db);
+  items.forEach(function(i){find(i.id).stock-=i.qty;});
+  db.sales.push({id:db.seq++,date:new Date().toISOString(),total:total,items:items});
+  if(!save()){db=JSON.parse(antes);return;}
+  cart={};render();
+  alert('Venta registrada: '+money(total)+(pago!==''?'\nCambio: '+money(num(pago)-total):''));
+}
+function vHoy(){
+  var now=new Date();
+  var list=db.sales.filter(function(s){return sameDay(new Date(s.date),now);});
+  var h='<h2>Ventas de hoy</h2>'+kpis(sum(list))+'<div class="card"><table><tr><th>Hora y productos</th><th>Total</th><th></th></tr>';
+  list.slice().reverse().forEach(function(s){
+    var d=new Date(s.date);
+    h+='<tr><td>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+' · '+
+      s.items.map(function(i){return i.qty+' × '+esc(i.name);}).join(', ')+'</td><td>'+money(s.total)+
+      '</td><td><button class="btn red" data-act="cancel" data-id="'+s.id+'">Anular</button></td></tr>';
+  });
+  if(!list.length)h+='<tr><td colspan="3">Aún no hay ventas hoy.</td></tr>';
+  return h+'</table></div>';
+}
+function vHistorico(){
+  var years={};years[new Date().getFullYear()]=1;
+  db.sales.forEach(function(s){years[new Date(s.date).getFullYear()]=1;});
+  var ys=Object.keys(years).map(Number).sort();
+  if(yearA===null)yearA=new Date().getFullYear();
+  if(yearB===null)yearB=yearA-1;
+  if(ys.indexOf(yearB)<0)ys.unshift(yearB);
+  function opts(sel){return ys.map(function(y){return '<option'+(y===sel?' selected':'')+'>'+y+'</option>';}).join('');}
+  function month(y,m){return sum(db.sales.filter(function(s){var d=new Date(s.date);return d.getFullYear()===y&&d.getMonth()===m;}));}
+  var A=[],B=[],max=0,ta=0,tb=0,ga=0,m;
+  for(m=0;m<12;m++){A[m]=month(yearA,m);B[m]=month(yearB,m);max=Math.max(max,A[m].total,B[m].total);ta+=A[m].total;tb+=B[m].total;ga+=A[m].profit;}
+  function pct(a,b){if(!b)return '—';var p=(a-b)/b*100;return '<span class="'+(p<0?'low':'')+'">'+(p>0?'+':'')+p.toFixed(1)+'%</span>';}
+  function bar(v,c){return '<div><span class="bar" style="width:'+(max?v/max*100:0)+'%;background:'+c+'"></span></div>';}
+  var h='<h2>Histórico y comparación</h2><div class="card cols"><div><label>Año</label><select id="ya">'+opts(yearA)+
+    '</select></div><div><label>Comparar contra</label><select id="yb">'+opts(yearB)+'</select></div></div>';
+  h+='<div class="card scroll"><table><tr><th>Mes</th><th>'+yearA+'</th><th>Ganancia '+yearA+'</th><th>'+yearB+'</th><th>Cambio</th><th style="width:22%"></th></tr>';
+  for(m=0;m<12;m++){
+    h+='<tr><td>'+MESES[m]+'</td><td>'+money(A[m].total)+'</td><td>'+money(A[m].profit)+'</td><td>'+money(B[m].total)+'</td><td>'+pct(A[m].total,B[m].total)+
+       '</td><td style="text-align:left">'+bar(A[m].total,'#14532d')+bar(B[m].total,'#9ca3af')+'</td></tr>';
+  }
+  h+='<tr><th>Total</th><th>'+money(ta)+'</th><th>'+money(ga)+'</th><th>'+money(tb)+'</th><th>'+pct(ta,tb)+'</th><th></th></tr></table></div>';
+  var days={},keys=[];
+  db.sales.slice().sort(function(a,b){return a.date<b.date?1:-1;}).forEach(function(s){
+    var k=new Date(s.date).toLocaleDateString('es-MX');
+    if(!days[k]){days[k]=[];keys.push(k);}
+    days[k].push(s);
+  });
+  h+='<h2>Por día (últimos 60 días con ventas)</h2><div class="card"><table><tr><th>Fecha</th><th>Ventas</th><th>Vendido</th><th>Ganancia</th></tr>';
+  keys.slice(0,60).forEach(function(k){var r=sum(days[k]);h+='<tr><td>'+k+'</td><td>'+r.count+'</td><td>'+money(r.total)+'</td><td>'+money(r.profit)+'</td></tr>';});
+  if(!keys.length)h+='<tr><td colspan="4">Sin ventas todavía.</td></tr>';
+  return h+'</table></div>';
+}
+function vProductos(){
+  var p=editing?find(editing):null;
+  var h='<div class="card"><h2 style="margin-top:0">'+(p?'Modificar producto':'Nuevo producto')+'</h2>'+
+    '<label>Nombre</label><input id="pn" value="'+(p?esc(p.name):'')+'">'+
+    '<div class="cols"><div><label>Precio de venta</label><input id="pp" inputmode="decimal" value="'+(p?p.price:'')+'"></div>'+
+    '<div><label>Costo</label><input id="pc" inputmode="decimal" value="'+(p?p.cost:'')+'"></div>'+
+    '<div><label>Existencias</label><input id="ps" inputmode="numeric" value="'+(p?p.stock:'')+'"></div></div>'+
+    '<button class="btn" data-act="saveprod">Guardar</button>'+(p?'<button class="btn sec" data-act="noedit">Cancelar</button>':'')+'</div>';
+  var inv=0;db.products.forEach(function(x){inv+=x.cost*x.stock;});
+  h+='<div class="card scroll"><b>Inventario a costo: '+money(inv)+'</b><table><tr><th>Producto</th><th>Precio</th><th>Costo</th><th>Exist.</th><th></th></tr>';
+  db.products.forEach(function(x){
+    h+='<tr><td>'+esc(x.name)+'</td><td>'+money(x.price)+'</td><td>'+money(x.cost)+'</td><td class="'+(x.stock<=5?'low':'')+'">'+x.stock+
+      '</td><td style="white-space:nowrap"><button class="btn sec" data-act="edit" data-id="'+x.id+'">Editar</button><button class="btn red" data-act="del" data-id="'+x.id+'">Borrar</button></td></tr>';
+  });
+  return h+'</table></div>';
+}
+function saveProd(){
+  var name=$('pn').value.trim(),price=num($('pp').value),cost=num($('pc').value),stock=num($('ps').value);
+  if(!name||price===null||cost===null||stock===null||stock!==Math.floor(stock)){alert('Complete nombre, precio, costo y existencias (número entero).');return;}
+  var p=editing?find(editing):null;
+  if(!p){p={id:db.seq++};db.products.push(p);}
+  p.name=name;p.price=round(price);p.cost=round(cost);p.stock=stock;
+  editing=null;cart={};save();render();
+}
+function vRespaldo(){
+  return '<div class="card"><h2 style="margin-top:0">Respaldo</h2><p>Los datos se guardan solo en este iPad. Haga un respaldo cada semana: toque el botón, copie todo el texto y péguelo en Notas o en un correo para usted.</p>'+
+    '<button class="btn" data-act="backup">Generar respaldo</button><textarea id="bk" rows="8"></textarea>'+
+    '<p>Para recuperar: pegue arriba un respaldo y toque Restaurar. Reemplaza todo lo actual.</p>'+
+    '<button class="btn red" data-act="restore">Restaurar</button></div>'+
+    '<div class="card"><h2 style="margin-top:0">Empezar de cero</h2><p>Borra productos y ventas (incluidos los ejemplos).</p><button class="btn red" data-act="wipe">Borrar todo</button></div>';
+}
+function valid(d){
+  return d&&typeof d.seq==='number'&&Array.isArray(d.products)&&Array.isArray(d.sales)&&
+    d.products.every(function(p){return typeof p.id==='number'&&typeof p.name==='string'&&typeof p.price==='number'&&typeof p.cost==='number'&&typeof p.stock==='number';})&&
+    d.sales.every(function(s){return typeof s.id==='number'&&typeof s.total==='number'&&Array.isArray(s.items)&&!isNaN(Date.parse(s.date));});
+}
+
+var TABS=[['vender','Vender',vVender],['hoy','Hoy',vHoy],['historico','Histórico',vHistorico],['productos','Productos',vProductos],['respaldo','Respaldo',vRespaldo]];
+function render(){
+  $('nav').innerHTML=TABS.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'" class="'+(t[0]===view?'on':'')+'">'+t[1]+'</button>';}).join('');
+  TABS.forEach(function(t){if(t[0]===view)$('app').innerHTML=t[2]();});
+}
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act]');
+  if(!b)return;
+  var a=b.getAttribute('data-act'),id=+b.getAttribute('data-id');
+  if(a==='tab'){view=b.getAttribute('data-v');editing=null;}
+  else if(a==='add'){if((cart[id]||0)<find(id).stock)cart[id]=(cart[id]||0)+1;}
+  else if(a==='less'){cart[id]--;if(cart[id]<=0)delete cart[id];}
+  else if(a==='clear'){cart={};}
+  else if(a==='pay'){pay();return;}
+  else if(a==='cancel'){
+    if(!confirm('¿Anular esta venta? Las piezas regresan al inventario.'))return;
+    db.sales=db.sales.filter(function(s){
+      if(s.id!==id)return true;
+      s.items.forEach(function(i){var p=find(i.id);if(p)p.stock+=i.qty;});
+      return false;
+    });
+    cart={};save();
+  }
+  else if(a==='edit'){editing=id;render();window.scrollTo(0,0);return;}
+  else if(a==='noedit'){editing=null;}
+  else if(a==='saveprod'){saveProd();return;}
+  else if(a==='del'){
+    if(!confirm('¿Borrar este producto? Las ventas ya registradas se conservan.'))return;
+    db.products=db.products.filter(function(p){return p.id!==id;});delete cart[id];editing=null;save();
+  }
+  else if(a==='backup'){$('bk').value=JSON.stringify(db);$('bk').select();return;}
+  else if(a==='restore'){
+    var d=null;try{d=JSON.parse($('bk').value);}catch(x){}
+    if(!valid(d)){alert('Ese texto no es un respaldo válido.');return;}
+    if(!confirm('Se reemplazarán todos los datos actuales. ¿Continuar?'))return;
+    db=d;cart={};save();alert('Respaldo restaurado.');
+  }
+  else if(a==='wipe'){
+    if(!confirm('Se borrarán TODOS los productos y ventas. No se puede deshacer. ¿Continuar?'))return;
+    db={seq:1,products:[],sales:[]};cart={};save();
+  }
+  render();
+});
+document.addEventListener('input',function(e){
+  if(e.target.id!=='pago')return;
+  var v=num(e.target.value),t=cartTotal();
+  $('cambio').textContent=v!==null&&v>=t?'Cambio: '+money(v-t):'';
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='ya'){yearA=+e.target.value;render();}
+  if(e.target.id==='yb'){yearB=+e.target.value;render();}
+});
+if(!Element.prototype.closest){Element.prototype.closest=function(s){var n=this;while(n&&n.nodeType===1){if(n.matches(s))return n;n=n.parentNode;}return null;};}
+db=load();
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js');}
+})();
+</script>
+</body>
+</html>
